@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymo">
+    <!-- 012 顺序会签测试流程：搭配方案审核（ sequential MI ）末人写聚合，驳回经整改回到本节点开启新一轮 -->
+    <process id="flymoApparelProductLaunch" name="飞牛服装服饰商品上新（顺序会签测试流程）" isExecutable="true">
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="stylingPlanReview"/>
+        <userTask id="stylingPlanReview" name="搭配方案审核" flowable:formKey="STYLING_PLAN_REVIEW">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STYLING_PLAN_REVIEW"/>
+            </extensionElements>
+            <multiInstanceLoopCharacteristics isSequential="true"
+                                              flowable:collection="stylingPlanReviewerIds"
+                                              flowable:elementVariable="stylingPlanReviewerId">
+                <completionCondition>${nrOfCompletedInstances == nrOfInstances}</completionCondition>
+            </multiInstanceLoopCharacteristics>
+        </userTask>
+        <sequenceFlow id="flow-review-gw" sourceRef="stylingPlanReview" targetRef="gwStylingPlan"/>
+        <exclusiveGateway id="gwStylingPlan" default="flow-review-rework"/>
+        <sequenceFlow id="flow-review-pass" sourceRef="gwStylingPlan" targetRef="stylingPlanHold">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${stylingPlanReviewAllApproved == true}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flow-review-rework" sourceRef="gwStylingPlan" targetRef="stylingPlanRework"/>
+        <userTask id="stylingPlanHold" name="搭配方案审核后后续节点" flowable:formKey="COPY_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="COPY_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-hold-end" sourceRef="stylingPlanHold" targetRef="end"/>
+        <userTask id="stylingPlanRework" name="搭配方案整改" flowable:formKey="STYLING_PLAN_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STYLING_PLAN_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-rework-review" sourceRef="stylingPlanRework" targetRef="stylingPlanReview"/>
+        <endEvent id="end"/>
+    </process>
+</definitions>

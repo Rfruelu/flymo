@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymo">
+    <!-- 012 视频审核测试流程：通过后保留一个后续任务，使全局 videoReviewApproved 在流程运行期即时可读 -->
+    <process id="flymoApparelProductLaunch" name="飞牛服装服饰商品上新（视频审核测试流程）" isExecutable="true">
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="videoReview"/>
+        <userTask id="videoReview" name="视频审核" flowable:formKey="VIDEO_REVIEW">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="VIDEO_REVIEW"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-video-hold" sourceRef="videoReview" targetRef="afterVideo"/>
+        <userTask id="afterVideo" name="视频审核后后续节点" flowable:formKey="COPY_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="COPY_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-end" sourceRef="afterVideo" targetRef="end"/>
+        <endEvent id="end"/>
+    </process>
+</definitions>

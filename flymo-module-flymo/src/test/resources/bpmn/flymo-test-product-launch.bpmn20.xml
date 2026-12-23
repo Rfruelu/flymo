@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymo">
+    <!-- 013 平台上新多实例测试流程：视频审核与上新并行（视频未审时上新冻结，通过后原任务解锁）。
+         监听器扩展属性约定：platformCollection=平台集合流程变量名；branchType 缺省 MAIN。
+         多实例实例数由芋道自定义 MI 行为按 candidate-invoker 展开（测试 mock 决定），
+         flowable:collection 为声明性配置；completionCondition 读全局 productLaunchReturnToStylingPlan 提前结束。 -->
+    <process id="flymoApparelProductLaunch" name="飞牛服装服饰商品上新（平台多实例测试流程）" isExecutable="true">
+        <extensionElements>
+            <!-- 与生产 BPMN 一致：启动即初始化，避免 completionCondition 读未定义变量抛 Unknown property -->
+            <flowable:executionListener event="start" expression="${execution.setVariable('productLaunchReturnToStylingPlan', false)}"/>
+        </extensionElements>
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="fork"/>
+        <parallelGateway id="fork"/>
+        <sequenceFlow id="flow-fork-video" sourceRef="fork" targetRef="videoReview"/>
+        <sequenceFlow id="flow-fork-launch" sourceRef="fork" targetRef="productLaunch"/>
+
+        <userTask id="videoReview" name="视频审核" flowable:formKey="VIDEO_REVIEW">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="VIDEO_REVIEW"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-video-join" sourceRef="videoReview" targetRef="join"/>
+
+        <userTask id="productLaunch" name="上新" flowable:formKey="PRODUCT_LAUNCH">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="PRODUCT_LAUNCH"/>
+                <flowable:property name="platformCollection" value="launchTargets"/>
+            </extensionElements>
+            <multiInstanceLoopCharacteristics isSequential="false"
+                                              flowable:collection="launchTargets"
+                                              flowable:elementVariable="launchTarget">
+                <completionCondition>${productLaunchReturnToStylingPlan == true || nrOfCompletedInstances == nrOfInstances}</completionCondition>
+            </multiInstanceLoopCharacteristics>
+        </userTask>
+        <sequenceFlow id="flow-launch-gw" sourceRef="productLaunch" targetRef="gwLaunch"/>
+        <exclusiveGateway id="gwLaunch" default="flow-launch-rework"/>
+        <sequenceFlow id="flow-launch-return-styling" sourceRef="gwLaunch" targetRef="stylingRework">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${productLaunchReturnToStylingPlan == true}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flow-launch-pass" sourceRef="gwLaunch" targetRef="join">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${productLaunchAllApproved == true}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flow-launch-rework" sourceRef="gwLaunch" targetRef="launchRework"/>
+        <userTask id="launchRework" name="页面上新任务分发（整改）" flowable:formKey="PAGE_LAUNCH_ASSIGN">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="PAGE_LAUNCH_ASSIGN"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-rework-launch" sourceRef="launchRework" targetRef="productLaunch">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('productLaunchReturnToStylingPlan', false)}"/>
+            </extensionElements>
+        </sequenceFlow>
+        <userTask id="stylingRework" name="搭配方案输出（整改）" flowable:formKey="STYLING_PLAN_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STYLING_PLAN_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-styling-launch" sourceRef="stylingRework" targetRef="productLaunch">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('productLaunchReturnToStylingPlan', false)}"/>
+            </extensionElements>
+        </sequenceFlow>
+
+        <parallelGateway id="join"/>
+        <sequenceFlow id="flow-join-hold" sourceRef="join" targetRef="afterLaunch"/>
+        <userTask id="afterLaunch" name="上新后后续节点" flowable:formKey="COPY_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="COPY_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-hold-end" sourceRef="afterLaunch" targetRef="end"/>
+        <endEvent id="end"/>
+    </process>
+</definitions>

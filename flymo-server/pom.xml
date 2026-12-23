@@ -115,10 +115,10 @@
 <!--            <version>${revision}</version>-->
 <!--        </dependency>-->
 
-        <!-- 飞飞牛：商品上新工作流 -->
+        <!-- 飞牛服装：商品上新工作流 -->
         <dependency>
             <groupId>cn.iocoder.boot</groupId>
-            <artifactId>yudao-module-flymoo</artifactId>
+            <artifactId>yudao-module-flymo</artifactId>
             <version>${revision}</version>
         </dependency>
 

@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymo">
+    <!-- 014 页面整改路线测试流程：页面制作驳回置 pageReworkMode=true → 搭配方案输出写 pageReworkRoute
+         → gwPageReworkRoute 四路由各命中专属分支节点（taskDefinitionKey 互不相同，default 为哨兵节点）。
+         STILL_PHOTO 连线置 STILL_PHOTO_RUNNING，gwNeedVideoScriptProduction 的 flowVideoScriptSkipped
+         条件据此强制跳过视频脚本（与生产 BPMN 一致）。进入页面制作分发的连线清整改态。
+         网关读的 pageReworkMode/pageReworkRoute 均为流程实例全局变量：连线监听器 execution.setVariable
+         写的就是全局作用域，任务本地 complete 变量网关不可见、也无法被连线监听器清除。 -->
+    <process id="flymoApparelProductLaunch" name="飞牛服装服饰商品上新（页面整改路线测试流程）" isExecutable="true">
+        <extensionElements>
+            <!-- 启动即初始化网关读的变量，避免 JUEL Unknown property -->
+            <flowable:executionListener event="start" expression="${execution.setVariable('pageReworkMode', false)}"/>
+            <flowable:executionListener event="start" expression="${execution.setVariable('pageReworkRoute', '')}"/>
+        </extensionElements>
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="pageProduction"/>
+
+        <userTask id="pageProduction" name="页面制作" flowable:formKey="PAGE_PRODUCTION">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="PAGE_PRODUCTION"/>
+            </extensionElements>
+        </userTask>
+        <!-- 页面制作 RETURN → 搭配方案输出（整改），连线置位整改态（与生产 flowPageProductionReturnStylingPlan 一致） -->
+        <sequenceFlow id="flowPageProductionReturnStylingPlan" name="驳回至AI搭配方案输出"
+                      sourceRef="pageProduction" targetRef="stylingPlanOutput">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkMode', true)}"/>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkRoute', '')}"/>
+            </extensionElements>
+        </sequenceFlow>
+
+        <userTask id="stylingPlanOutput" name="AI搭配方案输出（整改）" flowable:formKey="STYLING_PLAN_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STYLING_PLAN_OUTPUT"/>
+                <flowable:property name="pageReworkRouteVariable" value="pageReworkRoute"/>
+                <flowable:property name="pageReworkRouteOptions" value="COPY,STILL_IMAGE_RETOUCH,STYLING_PLAN_REVIEW,STILL_PHOTO"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow018" sourceRef="stylingPlanOutput" targetRef="gwPageReworkRoute"/>
+        <exclusiveGateway id="gwPageReworkRoute" default="flowReworkRouteDefault"/>
+
+        <sequenceFlow id="flowPageReworkToCopyOutput" name="只重做文案"
+                      sourceRef="gwPageReworkRoute" targetRef="copyRework">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${pageReworkMode == true &amp;&amp; pageReworkRoute == 'COPY'}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flowPageReworkToStillImageRetouchAssign" name="只重做静物图修图"
+                      sourceRef="gwPageReworkRoute" targetRef="stillImageRetouchRework">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${pageReworkMode == true &amp;&amp; pageReworkRoute == 'STILL_IMAGE_RETOUCH'}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flowPageReworkToStylingPlanReview" name="搭配方案审核起完整重做"
+                      sourceRef="gwPageReworkRoute" targetRef="stylingPlanRework">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${pageReworkMode == true &amp;&amp; pageReworkRoute == 'STYLING_PLAN_REVIEW'}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flowPageReworkToStillPhoto" name="返回静物拍摄"
+                      sourceRef="gwPageReworkRoute" targetRef="stillPhotoRework">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkRoute', 'STILL_PHOTO_RUNNING')}"/>
+            </extensionElements>
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${pageReworkMode == true &amp;&amp; pageReworkRoute == 'STILL_PHOTO'}</conditionExpression>
+        </sequenceFlow>
+        <!-- 哨兵：路线变量缺失/非法时才会落到这里，测试断言四条路线均不得命中 -->
+        <sequenceFlow id="flowReworkRouteDefault" sourceRef="gwPageReworkRoute" targetRef="reworkRouteDefaultHold"/>
+        <userTask id="reworkRouteDefaultHold" name="整改路线未命中（哨兵）" flowable:formKey="COPY_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="COPY_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-default-hold-end" sourceRef="reworkRouteDefaultHold" targetRef="end"/>
+
+        <userTask id="copyRework" name="文案输出（整改）" flowable:formKey="COPY_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="COPY_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flowReworkCopyToPageProductionAssign" name="文案整改完成，进入页面制作"
+                      sourceRef="copyRework" targetRef="pageProductionAssign">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkMode', false)}"/>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkRoute', '')}"/>
+            </extensionElements>
+        </sequenceFlow>
+
+        <userTask id="stillImageRetouchRework" name="静物图修图任务分发（整改）" flowable:formKey="STILL_IMAGE_RETOUCH_ASSIGN">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STILL_IMAGE_RETOUCH_ASSIGN"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flowReworkStillImageToPageProductionAssign" name="静物图修图整改完成，进入页面制作"
+                      sourceRef="stillImageRetouchRework" targetRef="pageProductionAssign">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkMode', false)}"/>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkRoute', '')}"/>
+            </extensionElements>
+        </sequenceFlow>
+
+        <userTask id="stylingPlanRework" name="AI搭配方案审核（完整重做）" flowable:formKey="STYLING_PLAN_REVIEW">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STYLING_PLAN_REVIEW"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flowReworkStylingPlanToPageProductionAssign" name="完整重做完成，进入页面制作"
+                      sourceRef="stylingPlanRework" targetRef="pageProductionAssign">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkMode', false)}"/>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkRoute', '')}"/>
+            </extensionElements>
+        </sequenceFlow>
+
+        <userTask id="stillPhotoRework" name="静物拍摄（整改）" flowable:formKey="STILL_PHOTO">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STILL_PHOTO"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-still-photo-video-gw" sourceRef="stillPhotoRework" targetRef="gwNeedVideoScriptProduction"/>
+        <exclusiveGateway id="gwNeedVideoScriptProduction"/>
+        <sequenceFlow id="flowVideoScriptRequired" name="需要视频脚本"
+                      sourceRef="gwNeedVideoScriptProduction" targetRef="videoScriptProduction">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${needVideoScriptProduction == true &amp;&amp; !(pageReworkMode == true &amp;&amp; pageReworkRoute == 'STILL_PHOTO_RUNNING')}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flowVideoScriptSkipped" name="强制跳过视频脚本"
+                      sourceRef="gwNeedVideoScriptProduction" targetRef="pageProductionAssign">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkMode', false)}"/>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkRoute', '')}"/>
+            </extensionElements>
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${needVideoScriptProduction != true || (pageReworkMode == true &amp;&amp; pageReworkRoute == 'STILL_PHOTO_RUNNING')}</conditionExpression>
+        </sequenceFlow>
+        <userTask id="videoScriptProduction" name="视频脚本制作" flowable:formKey="VIDEO_SCRIPT_PRODUCTION">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="VIDEO_SCRIPT_PRODUCTION"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flowVideoScriptToPageProductionAssign" sourceRef="videoScriptProduction" targetRef="pageProductionAssign">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkMode', false)}"/>
+                <flowable:executionListener event="take" expression="${execution.setVariable('pageReworkRoute', '')}"/>
+            </extensionElements>
+        </sequenceFlow>
+
+        <userTask id="pageProductionAssign" name="页面制作任务分发" flowable:formKey="PAGE_PRODUCTION_ASSIGN">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="PAGE_PRODUCTION_ASSIGN"/>
+            </extensionElements>
+        </userTask>
+        <!-- 再次驳回可重新置位整改态 -->
+        <sequenceFlow id="flow-assign-page-production" sourceRef="pageProductionAssign" targetRef="pageProduction"/>
+
+        <endEvent id="end"/>
+    </process>
+</definitions>

@@ -34,7 +34,7 @@
 <!-- 请参考 https://doc.iocoder.cn/ai/build/ 文档，完成 AI 模块的启动！！！ -->
         <module>flymo-module-ai</module>
 <!--        <module>flymo-module-ai1-springai</module>-->
-        <module>flymo-module-flymoo</module>
+        <module>flymo-module-flymo</module>
     </modules>
 
     <name>${project.artifactId}</name>

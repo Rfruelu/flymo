@@ -1,0 +1,98 @@
+-- 028 样衣台账与流转（工单 044）：样衣档案 / 流转留痕 / 盘点单 / 盘点明细
+-- 幂等：CREATE TABLE IF NOT EXISTS；tenant_id 必备（tenant 拦截器 ignore-tables 为空）
+
+CREATE TABLE IF NOT EXISTS `flymo_sample` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `sample_code` varchar(64) NOT NULL DEFAULT '' COMMENT '样衣编码（唯一）',
+  `style_id` bigint NOT NULL COMMENT '关联款式 ID（flymo_launch_style.id）',
+  `process_id` bigint NOT NULL DEFAULT 0 COMMENT '冗余：款式所属流程 ID',
+  `style_no` varchar(64) NOT NULL DEFAULT '' COMMENT '冗余：款号（取自款式）',
+  `style_name` varchar(128) NOT NULL DEFAULT '' COMMENT '冗余：款式名（取自款式）',
+  `color` varchar(64) NOT NULL DEFAULT '' COMMENT '冗余：颜色（取自款式）',
+  `status` tinyint NOT NULL DEFAULT 10 COMMENT '状态：10 板房 20 拍摄 30 借出 40 归还 50 退板',
+  `location_code` varchar(64) NOT NULL DEFAULT '' COMMENT '仓位编码',
+  `borrower` varchar(64) NOT NULL DEFAULT '' COMMENT '借用人',
+  `borrow_due_time` datetime NULL DEFAULT NULL COMMENT '预计归还时间',
+  `borrowed_at` datetime NULL DEFAULT NULL COMMENT '借出时间',
+  `in_stock_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间（退板日期规则基准）',
+  `remark` varchar(512) NOT NULL DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_tenant_sample_code` (`tenant_id`, `sample_code`),
+  KEY `idx_style_id` (`style_id`),
+  KEY `idx_status_due` (`status`, `borrow_due_time`),
+  KEY `idx_style_color` (`style_no`, `color`)
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '样衣档案表';
+
+CREATE TABLE IF NOT EXISTS `flymo_sample_flow` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `sample_id` bigint NOT NULL COMMENT '样衣 ID',
+  `sample_code` varchar(64) NOT NULL DEFAULT '' COMMENT '样衣编码',
+  `action` varchar(32) NOT NULL DEFAULT '' COMMENT '动作：CREATE/BORROW/SHOOT/RETURN/SHELVE/RETURN_BOARD/INVENTORY',
+  `from_status` tinyint NULL DEFAULT NULL COMMENT '流转前状态',
+  `to_status` tinyint NOT NULL DEFAULT 0 COMMENT '流转后状态',
+  `operator_id` bigint NOT NULL DEFAULT 0 COMMENT '操作人用户 ID',
+  `location_code` varchar(64) NOT NULL DEFAULT '' COMMENT '仓位编码',
+  `borrower` varchar(64) NOT NULL DEFAULT '' COMMENT '借用人',
+  `borrow_due_time` datetime NULL DEFAULT NULL COMMENT '预计归还时间',
+  `remark` varchar(512) NOT NULL DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`),
+  KEY `idx_sample_id` (`sample_id`)
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '样衣流转留痕表';
+
+CREATE TABLE IF NOT EXISTS `flymo_sample_inventory` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `inventory_no` varchar(64) NOT NULL DEFAULT '' COMMENT '盘点单号（唯一）',
+  `scope_location` varchar(64) NOT NULL DEFAULT '' COMMENT '盘点仓位范围（空=全部）',
+  `status` tinyint NOT NULL DEFAULT 10 COMMENT '状态：10 进行中 20 已完成',
+  `item_count` int NOT NULL DEFAULT 0 COMMENT '应盘项数',
+  `scanned_count` int NOT NULL DEFAULT 0 COMMENT '已盘项数',
+  `diff_count` int NOT NULL DEFAULT 0 COMMENT '差异项数',
+  `operator_id` bigint NOT NULL DEFAULT 0 COMMENT '创建人用户 ID',
+  `completed_by` bigint NULL DEFAULT NULL COMMENT '完成人用户 ID',
+  `completed_time` datetime NULL DEFAULT NULL COMMENT '完成时间',
+  `remark` varchar(512) NOT NULL DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_tenant_inventory_no` (`tenant_id`, `inventory_no`)
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '样衣盘点单表';
+
+CREATE TABLE IF NOT EXISTS `flymo_sample_inventory_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `inventory_id` bigint NOT NULL COMMENT '盘点单 ID',
+  `sample_id` bigint NOT NULL COMMENT '样衣 ID',
+  `sample_code` varchar(64) NOT NULL DEFAULT '' COMMENT '样衣编码',
+  `expected_status` tinyint NOT NULL DEFAULT 0 COMMENT '账面状态',
+  `expected_location` varchar(64) NOT NULL DEFAULT '' COMMENT '账面仓位',
+  `scanned` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已盘',
+  `actual_location` varchar(64) NOT NULL DEFAULT '' COMMENT '实盘仓位',
+  `scan_operator_id` bigint NULL DEFAULT NULL COMMENT '盘点人用户 ID',
+  `scan_time` datetime NULL DEFAULT NULL COMMENT '盘点时间',
+  `diff_type` varchar(32) NOT NULL DEFAULT '' COMMENT '差异类型：NORMAL/LOCATION_DIFF/MISSING',
+  `remark` varchar(512) NOT NULL DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_inventory_sample` (`inventory_id`, `sample_id`),
+  KEY `idx_inventory_id` (`inventory_id`)
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '样衣盘点明细表';
