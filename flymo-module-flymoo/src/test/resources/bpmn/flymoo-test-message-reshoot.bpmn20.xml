@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymoo">
+    <!-- 015 静物图补拍边界消息测试流程：两个 AI 图片生成节点各挂一个中断型边界消息事件。
+         边界消息订阅挂在边界事件的专用子执行上（Flowable 8），业务端按 EventSubscription 反查 executionId 再相关，
+         触发即取消该生成任务；连线监听器写 stillPhotoReshootReturnNode = 触发节点，补拍完成后网关据此直接重建该生成节点，
+         不走审核、不回静物拍摄/补色/文案/视频分支（与生产 flowRequestStillPhotoReshoot* 一致）。
+         主线 stillPhoto(非白名单) → imageGeneration → imageReviewL1 → imageGenerationAfterL1 → imageReviewL2 → end。 -->
+    <message id="messageRequestStillPhotoReshoot" name="FLYMOO_REQUEST_STILL_PHOTO_RESHOOT"/>
+    <message id="messageTerminateProcess" name="FLYMOO_TERMINATE_PROCESS"/>
+    <process id="flymooApparelProductLaunch" name="飞飞牛服饰商品上新（静物补拍消息测试流程）" isExecutable="true">
+        <extensionElements>
+            <flowable:executionListener event="start" expression="${execution.setVariable('stillPhotoReshootReturnNode', '')}"/>
+        </extensionElements>
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="stillPhoto"/>
+        <userTask id="stillPhoto" name="静物拍摄" flowable:formKey="STILL_PHOTO">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STILL_PHOTO"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-photo-generation" sourceRef="stillPhoto" targetRef="imageGeneration"/>
+
+        <userTask id="imageGeneration" name="AI图片生成" flowable:formKey="IMAGE_GENERATION">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="IMAGE_GENERATION"/>
+            </extensionElements>
+        </userTask>
+        <boundaryEvent id="requestStillPhotoReshootFromImageGeneration" name="需要静物补拍"
+                       attachedToRef="imageGeneration" cancelActivity="true">
+            <messageEventDefinition messageRef="messageRequestStillPhotoReshoot"/>
+        </boundaryEvent>
+        <sequenceFlow id="flowRequestStillPhotoReshoot" name="中断AI图片生成并进入静物图补拍"
+                      sourceRef="requestStillPhotoReshootFromImageGeneration" targetRef="stillPhotoReshoot">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('stillPhotoReshootReturnNode', 'IMAGE_GENERATION')}"/>
+            </extensionElements>
+        </sequenceFlow>
+        <sequenceFlow id="flow031" sourceRef="imageGeneration" targetRef="imageReviewL1"/>
+
+        <userTask id="imageReviewL1" name="AI图片初审" flowable:formKey="IMAGE_REVIEW_L1">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="IMAGE_REVIEW_L1"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow035" sourceRef="imageReviewL1" targetRef="imageGenerationAfterL1"/>
+
+        <userTask id="imageGenerationAfterL1" name="AI图片生成（初审后）" flowable:formKey="IMAGE_GENERATION_AFTER_L1">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="IMAGE_GENERATION_AFTER_L1"/>
+            </extensionElements>
+        </userTask>
+        <boundaryEvent id="requestStillPhotoReshootFromImageGenerationAfterL1" name="需要静物补拍"
+                       attachedToRef="imageGenerationAfterL1" cancelActivity="true">
+            <messageEventDefinition messageRef="messageRequestStillPhotoReshoot"/>
+        </boundaryEvent>
+        <sequenceFlow id="flowRequestStillPhotoReshootAfterL1" name="中断AI图片生成并进入静物图补拍"
+                      sourceRef="requestStillPhotoReshootFromImageGenerationAfterL1" targetRef="stillPhotoReshoot">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.setVariable('stillPhotoReshootReturnNode', 'IMAGE_GENERATION_AFTER_L1')}"/>
+            </extensionElements>
+        </sequenceFlow>
+        <sequenceFlow id="flow067" sourceRef="imageGenerationAfterL1" targetRef="imageReviewL2"/>
+
+        <userTask id="imageReviewL2" name="AI图片二审" flowable:formKey="IMAGE_REVIEW_L2">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="IMAGE_REVIEW_L2"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-review-end" sourceRef="imageReviewL2" targetRef="end"/>
+        <endEvent id="end"/>
+
+        <subProcess id="terminateProcessEventSubProcess" name="整单终止" triggeredByEvent="true">
+            <startEvent id="terminateProcessMessageStart" isInterrupting="true">
+                <messageEventDefinition messageRef="messageTerminateProcess"/>
+            </startEvent>
+            <sequenceFlow id="flowTerminateProcessStart" sourceRef="terminateProcessMessageStart" targetRef="terminateProcessEnd"/>
+            <endEvent id="terminateProcessEnd">
+                <terminateEventDefinition/>
+            </endEvent>
+        </subProcess>
+
+        <userTask id="stillPhotoReshoot" name="静物图补拍" flowable:formKey="STILL_PHOTO_RESHOOT"
+                  flowable:assignee="${reshootAssignee}">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STILL_PHOTO_RESHOOT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flowStillPhotoReshootComplete" name="补拍完成"
+                      sourceRef="stillPhotoReshoot" targetRef="gwStillPhotoReshootReturn"/>
+        <exclusiveGateway id="gwStillPhotoReshootReturn" name="返回触发补拍的AI图片生成节点"/>
+        <sequenceFlow id="flowStillPhotoReshootReturn" name="返回第一个AI图片生成"
+                      sourceRef="gwStillPhotoReshootReturn" targetRef="imageGeneration">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.removeVariable('stillPhotoReshootReturnNode')}"/>
+            </extensionElements>
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${stillPhotoReshootReturnNode == 'IMAGE_GENERATION'}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flowStillPhotoReshootReturnAfterL1" name="返回第二个AI图片生成"
+                      sourceRef="gwStillPhotoReshootReturn" targetRef="imageGenerationAfterL1">
+            <extensionElements>
+                <flowable:executionListener event="take" expression="${execution.removeVariable('stillPhotoReshootReturnNode')}"/>
+            </extensionElements>
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${stillPhotoReshootReturnNode == 'IMAGE_GENERATION_AFTER_L1'}</conditionExpression>
+        </sequenceFlow>
+    </process>
+</definitions>

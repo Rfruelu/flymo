@@ -1,0 +1,7 @@
+cn.iocoder.flymo.framework.apilog.config.YudaoApiLogAutoConfiguration
+cn.iocoder.flymo.framework.jackson.config.YudaoJacksonAutoConfiguration
+cn.iocoder.flymo.framework.swagger.config.YudaoSwaggerAutoConfiguration
+cn.iocoder.flymo.framework.web.config.YudaoWebAutoConfiguration
+cn.iocoder.flymo.framework.xss.config.YudaoXssAutoConfiguration
+cn.iocoder.flymo.framework.banner.config.YudaoBannerAutoConfiguration
+cn.iocoder.flymo.framework.encrypt.config.YudaoApiEncryptAutoConfiguration

@@ -1,0 +1,2 @@
+cn.iocoder.flymo.framework.tracer.config.YudaoTracerAutoConfiguration
+cn.iocoder.flymo.framework.tracer.config.YudaoMetricsAutoConfiguration

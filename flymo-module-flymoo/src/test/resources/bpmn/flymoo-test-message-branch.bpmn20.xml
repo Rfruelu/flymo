@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymoo">
+    <!-- 015 手动页面支线消息触发测试流程：非中断消息事件子流程 + 网关二次兜底「只启动一次」。
+         主线 sampleDelivery(非允许节点) → copyOutput → stylingPlanOutput → retouchReview(允许节点) → 终止结束事件。
+         支线复用页面链路节点（branchType=MANUAL_PAGE_BRANCH），MI 集合变量 manualPageReviewerIds /
+         manualLaunchTargets 由业务端在发消息前写流程实例全局作用域（014 教训：task-local 变量网关/子流程读不到）。
+         子流程结构、网关条件、连线监听器与生产 apparel-product-launch.bpmn20.xml 一致。 -->
+    <message id="messageStartManualPageBranch" name="FLYMOO_START_MANUAL_PAGE_BRANCH"/>
+    <message id="messageTerminateProcess" name="FLYMOO_TERMINATE_PROCESS"/>
+    <process id="flymooApparelProductLaunch" name="飞飞牛服饰商品上新（手动支线消息测试流程）" isExecutable="true">
+        <extensionElements>
+            <flowable:executionListener event="start" expression="${execution.setVariable('manualPageBranchStarted', false)}"/>
+            <flowable:executionListener event="start" expression="${execution.setVariable('videoReviewApproved', false)}"/>
+        </extensionElements>
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="sampleDelivery"/>
+        <userTask id="sampleDelivery" name="样衣交付" flowable:formKey="SAMPLE_DELIVERY">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="SAMPLE_DELIVERY"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-sample-copy" sourceRef="sampleDelivery" targetRef="copyOutput"/>
+        <userTask id="copyOutput" name="文案输出" flowable:formKey="COPY_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="COPY_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-copy-styling" sourceRef="copyOutput" targetRef="stylingPlanOutput"/>
+        <userTask id="stylingPlanOutput" name="AI搭配方案输出" flowable:formKey="STYLING_PLAN_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="STYLING_PLAN_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-styling-retouch-review" sourceRef="stylingPlanOutput" targetRef="retouchReview"/>
+        <userTask id="retouchReview" name="模特图修图审核" flowable:formKey="RETOUCH_REVIEW">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="RETOUCH_REVIEW"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-retouch-review-end" sourceRef="retouchReview" targetRef="endEvent"/>
+        <!-- 主线完成用终止结束事件取消仍在运行的支线（与生产一致） -->
+        <endEvent id="endEvent" name="主线完成">
+            <terminateEventDefinition/>
+        </endEvent>
+
+        <subProcess id="terminateProcessEventSubProcess" name="整单终止" triggeredByEvent="true">
+            <startEvent id="terminateProcessMessageStart" isInterrupting="true">
+                <messageEventDefinition messageRef="messageTerminateProcess"/>
+            </startEvent>
+            <sequenceFlow id="flowTerminateProcessStart" sourceRef="terminateProcessMessageStart" targetRef="terminateProcessEnd"/>
+            <endEvent id="terminateProcessEnd">
+                <terminateEventDefinition/>
+            </endEvent>
+        </subProcess>
+
+        <subProcess id="manualPageBranchEventSubProcess" name="手动页面制作独立支线（消息触发）" triggeredByEvent="true">
+            <startEvent id="manualPageBranchMessageStart" name="接收手动支线消息" isInterrupting="false">
+                <messageEventDefinition messageRef="messageStartManualPageBranch"/>
+            </startEvent>
+            <exclusiveGateway id="gwManualPageBranchEligibility" name="页面制作支线可否启动"/>
+            <sequenceFlow id="flowManualPageBranchMessageStart" sourceRef="manualPageBranchMessageStart" targetRef="gwManualPageBranchEligibility"/>
+            <sequenceFlow id="flowManualPageBranchAllowed" name="支线未启动"
+                          sourceRef="gwManualPageBranchEligibility" targetRef="manualPageProductionAssign">
+                <extensionElements>
+                    <flowable:executionListener event="take" expression="${execution.setVariable('manualPageBranchStarted', true)}"/>
+                </extensionElements>
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageBranchStarted != true}</conditionExpression>
+            </sequenceFlow>
+            <sequenceFlow id="flowManualPageBranchIgnored" name="支线已经启动"
+                          sourceRef="gwManualPageBranchEligibility" targetRef="manualPageBranchIgnoredEnd">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageBranchStarted == true}</conditionExpression>
+            </sequenceFlow>
+            <endEvent id="manualPageBranchIgnoredEnd" name="本次支线触发已忽略"/>
+
+            <userTask id="manualPageProductionAssign" name="支线页面制作任务分发" flowable:formKey="MANUAL_PAGE_PRODUCTION_ASSIGN">
+                <extensionElements>
+                    <flowable:property name="nodeCode" value="MANUAL_PAGE_PRODUCTION_ASSIGN"/>
+                    <flowable:property name="branchType" value="MANUAL_PAGE_BRANCH"/>
+                </extensionElements>
+            </userTask>
+            <sequenceFlow id="flowManualAssignToProduction" sourceRef="manualPageProductionAssign" targetRef="manualPageProduction"/>
+            <userTask id="manualPageProduction" name="支线页面制作" flowable:formKey="MANUAL_PAGE_PRODUCTION">
+                <extensionElements>
+                    <flowable:property name="nodeCode" value="MANUAL_PAGE_PRODUCTION"/>
+                    <flowable:property name="branchType" value="MANUAL_PAGE_BRANCH"/>
+                </extensionElements>
+            </userTask>
+            <sequenceFlow id="flowManualPageProductionResult" sourceRef="manualPageProduction" targetRef="gwManualPageProduction"/>
+            <exclusiveGateway id="gwManualPageProduction"/>
+            <sequenceFlow id="flowManualPageProductionApprove" sourceRef="gwManualPageProduction" targetRef="manualPageReview">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageProductionDecision == 'APPROVE'}</conditionExpression>
+            </sequenceFlow>
+            <sequenceFlow id="flowManualPageProductionReturn" sourceRef="gwManualPageProduction" targetRef="manualPageProductionAssign">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageProductionDecision == 'RETURN_MANUAL_PAGE_PRODUCTION_ASSIGN'}</conditionExpression>
+            </sequenceFlow>
+
+            <userTask id="manualPageReview" name="支线页面审核" flowable:formKey="MANUAL_PAGE_REVIEW">
+                <extensionElements>
+                    <flowable:property name="nodeCode" value="MANUAL_PAGE_REVIEW"/>
+                    <flowable:property name="branchType" value="MANUAL_PAGE_BRANCH"/>
+                </extensionElements>
+                <multiInstanceLoopCharacteristics isSequential="false"
+                                                  flowable:collection="manualPageReviewerIds"
+                                                  flowable:elementVariable="manualPageReviewerId">
+                    <completionCondition>${nrOfCompletedInstances == nrOfInstances}</completionCondition>
+                </multiInstanceLoopCharacteristics>
+            </userTask>
+            <sequenceFlow id="flowManualPageReviewResult" sourceRef="manualPageReview" targetRef="gwManualPageReview"/>
+            <exclusiveGateway id="gwManualPageReview"/>
+            <sequenceFlow id="flowManualPageReviewApprove" sourceRef="gwManualPageReview" targetRef="manualPageLaunchAssign">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageReviewAllApproved == true}</conditionExpression>
+            </sequenceFlow>
+            <sequenceFlow id="flowManualPageReviewReturn" sourceRef="gwManualPageReview" targetRef="manualPageProduction">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageReviewAllApproved != true}</conditionExpression>
+            </sequenceFlow>
+
+            <userTask id="manualPageLaunchAssign" name="支线页面上新任务分发" flowable:formKey="MANUAL_PAGE_LAUNCH_ASSIGN">
+                <extensionElements>
+                    <flowable:property name="nodeCode" value="MANUAL_PAGE_LAUNCH_ASSIGN"/>
+                    <flowable:property name="branchType" value="MANUAL_PAGE_BRANCH"/>
+                </extensionElements>
+            </userTask>
+            <sequenceFlow id="flowManualPageLaunchAssignResult" sourceRef="manualPageLaunchAssign" targetRef="gwManualPageLaunchAssign"/>
+            <exclusiveGateway id="gwManualPageLaunchAssign"/>
+            <sequenceFlow id="flowManualPageLaunchAssignApprove" sourceRef="gwManualPageLaunchAssign" targetRef="manualProductLaunch">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageLaunchAssignDecision == 'APPROVE'}</conditionExpression>
+            </sequenceFlow>
+            <sequenceFlow id="flowManualPageLaunchAssignReturn" sourceRef="gwManualPageLaunchAssign" targetRef="manualPageReview">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualPageLaunchAssignDecision == 'RETURN_MANUAL_PAGE_REVIEW'}</conditionExpression>
+            </sequenceFlow>
+
+            <userTask id="manualProductLaunch" name="支线上新" flowable:formKey="MANUAL_PRODUCT_LAUNCH">
+                <extensionElements>
+                    <flowable:property name="nodeCode" value="MANUAL_PRODUCT_LAUNCH"/>
+                    <flowable:property name="branchType" value="MANUAL_PAGE_BRANCH"/>
+                    <flowable:property name="platformCollection" value="manualLaunchTargets"/>
+                </extensionElements>
+                <multiInstanceLoopCharacteristics isSequential="false"
+                                                  flowable:collection="manualLaunchTargets"
+                                                  flowable:elementVariable="manualLaunchTarget">
+                    <completionCondition>${nrOfCompletedInstances == nrOfInstances}</completionCondition>
+                </multiInstanceLoopCharacteristics>
+            </userTask>
+            <sequenceFlow id="flowManualProductLaunchResult" sourceRef="manualProductLaunch" targetRef="gwManualProductLaunch"/>
+            <exclusiveGateway id="gwManualProductLaunch"/>
+            <sequenceFlow id="flowManualPageBranchComplete" sourceRef="gwManualProductLaunch" targetRef="manualPageBranchEnd">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualProductLaunchAllApproved == true}</conditionExpression>
+            </sequenceFlow>
+            <sequenceFlow id="flowManualProductLaunchReturn" sourceRef="gwManualProductLaunch" targetRef="manualPageLaunchAssign">
+                <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${manualProductLaunchAllApproved != true}</conditionExpression>
+            </sequenceFlow>
+            <endEvent id="manualPageBranchEnd" name="页面制作支线完成"/>
+        </subProcess>
+    </process>
+</definitions>

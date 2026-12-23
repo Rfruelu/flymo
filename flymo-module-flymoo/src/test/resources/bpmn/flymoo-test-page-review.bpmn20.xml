@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymoo">
+    <!-- 012 并行会签测试流程：页面审核（ parallel MI ）末人（活跃任务数==1）写聚合，驳回经整改回到本节点 -->
+    <process id="flymooApparelProductLaunch" name="飞飞牛服饰商品上新（并行会签测试流程）" isExecutable="true">
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="pageReview"/>
+        <userTask id="pageReview" name="页面审核" flowable:formKey="PAGE_REVIEW">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="PAGE_REVIEW"/>
+            </extensionElements>
+            <multiInstanceLoopCharacteristics isSequential="false"
+                                              flowable:collection="pageReviewerIds"
+                                              flowable:elementVariable="pageReviewerId">
+                <completionCondition>${nrOfCompletedInstances == nrOfInstances}</completionCondition>
+            </multiInstanceLoopCharacteristics>
+        </userTask>
+        <sequenceFlow id="flow-review-gw" sourceRef="pageReview" targetRef="gwPage"/>
+        <exclusiveGateway id="gwPage" default="flow-review-rework"/>
+        <sequenceFlow id="flow-review-pass" sourceRef="gwPage" targetRef="pageHold">
+            <conditionExpression xsi:type="tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">${pageReviewAllApproved == true}</conditionExpression>
+        </sequenceFlow>
+        <sequenceFlow id="flow-review-rework" sourceRef="gwPage" targetRef="pageRework"/>
+        <userTask id="pageHold" name="页面审核后后续节点" flowable:formKey="COPY_OUTPUT">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="COPY_OUTPUT"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-hold-end" sourceRef="pageHold" targetRef="end"/>
+        <userTask id="pageRework" name="页面制作整改" flowable:formKey="PAGE_PRODUCTION_ASSIGN">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="PAGE_PRODUCTION_ASSIGN"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-rework-review" sourceRef="pageRework" targetRef="pageReview"/>
+        <endEvent id="end"/>
+    </process>
+</definitions>

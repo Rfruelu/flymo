@@ -1,0 +1,4 @@
+cn.iocoder.flymo.framework.idempotent.config.YudaoIdempotentConfiguration
+cn.iocoder.flymo.framework.lock4j.config.YudaoLock4jConfiguration
+cn.iocoder.flymo.framework.ratelimiter.config.YudaoRateLimiterConfiguration
+cn.iocoder.flymo.framework.signature.config.YudaoApiSignatureAutoConfiguration

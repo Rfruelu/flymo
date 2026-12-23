@@ -1,0 +1,2 @@
+org.springframework.boot.env.EnvironmentPostProcessor=\
+  cn.iocoder.flymo.framework.mybatis.config.IdTypeEnvironmentPostProcessor

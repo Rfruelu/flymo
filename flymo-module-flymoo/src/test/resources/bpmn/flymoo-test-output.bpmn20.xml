@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymoo">
+    <!-- 003 输出落库测试流程：同节点两段任务（首办 + 重做），验证同键 upsert 与详情回显 -->
+    <process id="flymooApparelProductLaunch" name="飞飞牛服饰商品上新（输出落库测试流程）" isExecutable="true">
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="sampleDelivery"/>
+        <userTask id="sampleDelivery" name="样衣交付" flowable:formKey="SAMPLE_DELIVERY">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="SAMPLE_DELIVERY"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-redo" sourceRef="sampleDelivery" targetRef="sampleDeliveryRedo"/>
+        <userTask id="sampleDeliveryRedo" name="样衣交付重做" flowable:formKey="SAMPLE_DELIVERY">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="SAMPLE_DELIVERY"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-end" sourceRef="sampleDeliveryRedo" targetRef="end"/>
+        <endEvent id="end"/>
+    </process>
+</definitions>

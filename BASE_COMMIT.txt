@@ -1,0 +1,7 @@
+repo: https://gitee.com/zhijiantianya/ruoyi-vue-pro
+tag: v2026.10(jdk17/21)
+commit: 86243098ce5680e86e712fd91ecfeebf24be9407
+commit-date: 2026-10-31
+branch: flymoo-base（本地分支，基于上述 commit）
+note: master-jdk17 分支 HEAD（df7787f5，2026-11-13）AI 模块缺 tongyi/tencent/baidu/speech 等包，无法编译；改用最近一次稳定发布 tag。
+mirror: GitHub 同仓库可达但 clone 超时；本机构建使用 Gitee 镜像。

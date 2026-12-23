@@ -1,0 +1,3 @@
+cn.iocoder.flymo.framework.security.config.YudaoSecurityAutoConfiguration
+cn.iocoder.flymo.framework.security.config.YudaoWebSecurityConfigurerAdapter
+cn.iocoder.flymo.framework.operatelog.config.YudaoOperateLogConfiguration

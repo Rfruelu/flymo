@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.yudao.iocoder.cn/flymoo">
+    <!-- 002 最小测试流程：B5 定时启动修订前，用 start→userTask→end 验证框架闭环；正式 BPMN 在 017 接入 -->
+    <process id="flymooApparelProductLaunch" name="飞飞牛服饰商品上新（测试最小流程）" isExecutable="true">
+        <startEvent id="start"/>
+        <sequenceFlow id="flow-start" sourceRef="start" targetRef="sampleDelivery"/>
+        <userTask id="sampleDelivery" name="样衣交付" flowable:formKey="SAMPLE_DELIVERY">
+            <extensionElements>
+                <flowable:property name="nodeCode" value="SAMPLE_DELIVERY"/>
+            </extensionElements>
+        </userTask>
+        <sequenceFlow id="flow-end" sourceRef="sampleDelivery" targetRef="end"/>
+        <endEvent id="end"/>
+    </process>
+</definitions>

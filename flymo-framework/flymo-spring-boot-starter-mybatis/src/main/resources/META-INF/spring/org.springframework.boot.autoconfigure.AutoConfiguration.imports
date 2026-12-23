@@ -1,0 +1,3 @@
+cn.iocoder.flymo.framework.datasource.config.YudaoDataSourceAutoConfiguration
+cn.iocoder.flymo.framework.mybatis.config.YudaoMybatisAutoConfiguration
+cn.iocoder.flymo.framework.translate.config.YudaoTranslateAutoConfiguration
